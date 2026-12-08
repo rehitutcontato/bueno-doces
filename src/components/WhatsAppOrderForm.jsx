@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { MessageCircle, Minus, Plus, Check } from 'lucide-react';
-import { BRAND, FLAVORS, buildWhatsAppUrl } from '../data/catalog';
+import { BRAND, DISCOVERY_MOODS, FLAVORS, ORDER_COMBOS, buildWhatsAppUrl } from '../data/catalog';
 
 const MODES = [
   { id: 'order', label: 'Encomendar bolo' },
@@ -11,14 +11,15 @@ const MODES = [
 const AVAILABILITY_OPTIONS = [
   { id: 'bolo-de-pote', label: 'Bolos de pote (sabores do dia)' },
   { id: 'cone-trufado', label: 'Cones trufados' },
-  { id: 'sazonais', label: 'Morangos, panetones e novidades' },
+  { id: 'sazonais', label: 'Morangos, panetones e novidades da semana' },
 ];
 
-export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQuantity }) {
+export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQuantity, onApplyCombo }) {
   const [customerName, setCustomerName] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [deliveryType, setDeliveryType] = useState('delivery');
   const [checkedProducts, setCheckedProducts] = useState(['bolo-de-pote']);
+  const [selectedMoodId, setSelectedMoodId] = useState('ajuda');
   const [chatNote, setChatNote] = useState('');
 
   const toggleProduct = (id) => {
@@ -26,6 +27,11 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
       prev.includes(id) ? (prev.length > 1 ? prev.filter((item) => item !== id) : prev) : [...prev, id]
     );
   };
+
+  const selectedMood = useMemo(
+    () => DISCOVERY_MOODS.find((m) => m.id === selectedMoodId) || DISCOVERY_MOODS[0],
+    [selectedMoodId]
+  );
 
   const orderSummary = useMemo(() => {
     const items = FLAVORS.filter((f) => (quantities[f.id] || 0) > 0).map((f) => ({
@@ -52,7 +58,7 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
         .map((it) => `• ${it.qty}x Bolo de Pote ${it.name} (R$ ${it.subtotal},00)`)
         .join('\n');
       const deliveryLine =
-        deliveryType === 'delivery' ? 'Preferência: Delivery.' : 'Preferência: Retirada / combinar entrega.';
+        deliveryType === 'delivery' ? 'Preferência: Delivery.' : 'Preferência: Combinar retirada.';
       return `${greeting} Vim pelo site e gostaria de encomendar:\n\n${list}\n\nTotal estimado: R$ ${orderSummary.totalPrice},00\n${deliveryLine}${placeLine}`;
     }
 
@@ -62,21 +68,30 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
     }
 
     const extra = chatNote.trim() ? `\n\nObservação: ${chatNote.trim()}` : '';
-    return `${greeting} Vim pelo site, ainda não conheço muita coisa. Poderia me ajudar a escolher?${extra}`;
-  }, [mode, customerName, neighborhood, deliveryType, orderSummary, checkedProducts, chatNote]);
+    return `${greeting} ${selectedMood.message}${extra}`;
+  }, [mode, customerName, neighborhood, deliveryType, orderSummary, checkedProducts, selectedMood, chatNote]);
 
   const whatsappHref = buildWhatsAppUrl(generatedMessage);
 
   return (
     <section id="pedido" className="order-section" aria-labelledby="pedido-heading">
+      {/* Subtle cocoa nibs & beans editorial overlay framing the order section */}
+      <img
+        src="/images/overlay-cacau-graos.webp"
+        alt=""
+        aria-hidden="true"
+        className="botanical-overlay overlay-order-cocoa"
+        decoding="async"
+      />
+
       <div className="container order-shell">
         <div className="order-header">
           <h2 id="pedido-heading" className="section-heading">
-            Peça agora pelo WhatsApp
+            Faça seu pedido pelo WhatsApp
           </h2>
           <p className="body-text order-intro">
-            Escolha como prefere falar com a nossa cozinha em Santa Bárbara d'Oeste. Sua mensagem já vai pronta e
-            organizada.
+            Monte sua combinação de bolos de pote, confira a fornada do dia ou chame a nossa confeitaria para escolher
+            com calma. Tudo sai pronto em um toque.
           </p>
         </div>
 
@@ -101,7 +116,7 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
             })}
           </div>
 
-          {/* All 3 tab panels stay in the DOM via hidden={!active} for full SEO & accessibility */}
+          {/* All 3 tab panels stay mounted in the DOM via hidden={!active} for SEO & accessibility */}
           <div
             id="panel-order"
             role="tabpanel"
@@ -109,15 +124,41 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
             hidden={mode !== 'order'}
             className="order-tabpanel"
           >
-            <p className="field-label">Selecione os sabores de bolo de pote (R$ 15 cada)</p>
+            <div className="combo-strip">
+              <span className="field-label">Atalhos prontos</span>
+              <div className="combo-options">
+                {ORDER_COMBOS.map((combo) => (
+                  <button
+                    key={combo.id}
+                    type="button"
+                    className="combo-link"
+                    onClick={() => onApplyCombo(combo.items)}
+                  >
+                    {combo.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <p className="field-label">Escolha seus sabores de bolo de pote (R$ 15 cada)</p>
             <div className="flavor-picker-list">
               {FLAVORS.map((flavor) => {
                 const qty = quantities[flavor.id] || 0;
                 return (
                   <div key={flavor.id} className={`flavor-picker-row${qty > 0 ? ' has-qty' : ''}`}>
                     <div className="flavor-picker-info">
-                      <span className="flavor-picker-name">{flavor.name}</span>
-                      <span className="flavor-picker-price">R$ {flavor.price}</span>
+                      <span
+                        className="flavor-swatch"
+                        style={{ backgroundColor: flavor.accent }}
+                        aria-hidden="true"
+                      />
+                      <div className="flavor-picker-text">
+                        <div className="flavor-picker-head">
+                          <span className="flavor-picker-name">{flavor.name}</span>
+                          <span className="flavor-picker-price">R$ {flavor.price}</span>
+                        </div>
+                        <span className="flavor-picker-note">{flavor.shortNote}</span>
+                      </div>
                     </div>
                     <div className="qty-stepper" aria-label={`Quantidade de ${flavor.name}`}>
                       <button
@@ -184,7 +225,7 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
             hidden={mode !== 'availability'}
             className="order-tabpanel"
           >
-            <p className="field-label">O que você gostaria de conferir hoje?</p>
+            <p className="field-label">O que você quer conferir na cozinha hoje?</p>
             <div className="check-list">
               {AVAILABILITY_OPTIONS.map((opt) => {
                 const isChecked = checkedProducts.includes(opt.id);
@@ -212,16 +253,35 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
             hidden={mode !== 'chat'}
             className="order-tabpanel"
           >
-            <p className="body-text chat-welcome">
-              Primeira vez por aqui? A gente te ajuda a escolher o sabor perfeito para o seu momento.
-            </p>
+            <p className="field-label">Qual é a sua vontade hoje?</p>
+            <div className="mood-list" role="radiogroup" aria-label="Preferência de sabor">
+              {DISCOVERY_MOODS.map((mood) => {
+                const active = mood.id === selectedMoodId;
+                return (
+                  <label key={mood.id} className={`mood-row${active ? ' is-selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="discoveryMood"
+                      value={mood.id}
+                      checked={active}
+                      onChange={() => setSelectedMoodId(mood.id)}
+                    />
+                    <span className="mood-label">{mood.label}</span>
+                    {mood.recommended && (
+                      <span className="mood-rec">Sugestão: {mood.recommended}</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+
             <label className="input-group" htmlFor="chat-note">
-              <span className="field-label">Quer contar alguma preferência? (opcional)</span>
+              <span className="field-label">Quer acrescentar alguma dúvida? (opcional)</span>
               <input
                 id="chat-note"
                 type="text"
                 className="text-input"
-                placeholder="Ex.: prefiro menos doce, adoro chocolate..."
+                placeholder="Ex.: horário de entrega hoje, opções para presente..."
                 value={chatNote}
                 onChange={(e) => setChatNote(e.target.value)}
                 enterKeyHint="send"
@@ -229,7 +289,6 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
             </label>
           </div>
 
-          {/* Shared lightweight contact fields for Order & Availability */}
           {mode !== 'chat' && (
             <div className="input-row">
               <label className="input-group" htmlFor="customer-name">
@@ -258,9 +317,24 @@ export default function WhatsAppOrderForm({ mode, setMode, quantities, onUpdateQ
             </div>
           )}
 
-          <div className="message-preview" aria-live="polite">
-            <span className="preview-caption">Mensagem pronta para {BRAND.whatsappDisplay}</span>
-            <p className="preview-body">{generatedMessage}</p>
+          {/* Tactile WhatsApp chat bubble preview */}
+          <div className="chat-preview-card" aria-live="polite">
+            <div className="chat-preview-bar">
+              <img
+                src="/images/bueno-doces-logo.webp"
+                alt=""
+                width="24"
+                height="24"
+                className="chat-preview-avatar"
+                aria-hidden="true"
+              />
+              <span className="chat-preview-title">
+                {BRAND.name} · {BRAND.whatsappDisplay}
+              </span>
+            </div>
+            <div className="chat-bubble">
+              <p className="preview-body">{generatedMessage}</p>
+            </div>
           </div>
 
           <a

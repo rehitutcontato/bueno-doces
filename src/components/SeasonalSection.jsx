@@ -17,9 +17,16 @@ export default function SeasonalSection({ onAskAvailability }) {
             Cones trufados e edições sazonais
           </h2>
           <p className="body-text seasonal-copy">
-            Além dos quatro sabores fixos de bolo de pote, nossa cozinha prepara doces que mudam conforme a semana e
-            as datas comemorativas. Abra para conferir.
+            Além dos quatro sabores fixos de bolo de pote, nossa cozinha prepara doces que mudam conforme a safra, a
+            semana e as datas comemorativas. Abra cada item para conferir.
           </p>
+          <img
+            src="/images/overlay-fruto-cacau.webp"
+            alt=""
+            aria-hidden="true"
+            className="botanical-overlay overlay-seasonal-pod"
+            decoding="async"
+          />
         </div>
 
         <div className="accordion-list">
@@ -46,7 +53,6 @@ export default function SeasonalSection({ onAskAvailability }) {
                   />
                 </button>
 
-                {/* Keep content in DOM for SEO and smooth CSS grid-row collapse */}
                 <div
                   id={`seasonal-panel-${item.id}`}
                   className="accordion-content-wrap"

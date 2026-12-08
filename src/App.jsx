@@ -20,7 +20,6 @@ export default function App() {
   const [stageOpacity, setStageOpacity] = useState(1);
   const [modelReady, setModelReady] = useState(false);
 
-  // Order form state lifted so "Quero este sabor" pre-fills seamlessly
   const [orderMode, setOrderMode] = useState('order');
   const [quantities, setQuantities] = useState({
     'red-velvet': 1,
@@ -33,7 +32,6 @@ export default function App() {
     setIsClient(true);
   }, []);
 
-  // Scroll listener mapping Hero + 4-Flavor Runway directly to 3D choreography [0 .. 4.85]
   useEffect(() => {
     const updateScroll = () => {
       const runway = runwayRef.current;
@@ -56,7 +54,6 @@ export default function App() {
       const flavorIdx = clamp(Math.round(progress - 1.0), 0, FLAVORS.length - 1);
       setActiveFlavorIndex(flavorIdx);
 
-      // Complete 3D fade-out cleanly before Craft section reaches the top header
       const exitFade = progress > 4.05 ? clamp(1 - (progress - 4.05) / 0.32, 0, 1) : 1;
       setStageOpacity(exitFade);
     };
@@ -109,13 +106,20 @@ export default function App() {
     }));
   }, []);
 
+  const handleApplyCombo = useCallback((comboItems) => {
+    setQuantities({ ...comboItems });
+  }, []);
+
   const handleStageReady = useCallback(() => {
     setModelReady(true);
   }, []);
 
   return (
     <div className="page-root">
-      {/* Single-line luxury patisserie header bleeding cleanly over the hero */}
+      {/* Subtle artisanal paper grain texture across the warm beige canvas */}
+      <div className="paper-grain" aria-hidden="true" />
+
+      {/* Single-line luxury patisserie header */}
       <header className={`site-header${scrolledHeader ? ' is-scrolled' : ''}`}>
         <div className="container header-inner">
           <a href="#topo" className="brand-wordmark" aria-label="Bueno Doces, início">
@@ -161,13 +165,29 @@ export default function App() {
             )}
           </div>
 
-          {/* Sticky Foreground Content Layer: Hero transitions smoothly into the 4 Flavors */}
+          {/* Sticky Foreground Content Layer */}
           <div className="sticky-viewport">
             {/* HERO LAYER */}
             <section
               className={`hero-layer${inFlavorsStage ? ' is-away' : ''}`}
               aria-label="Apresentação Bueno Doces"
             >
+              {/* Tactile roasted cocoa beans & dark chocolate curls framing the hero margins */}
+              <img
+                src="/images/overlay-cacau-graos.webp"
+                alt=""
+                aria-hidden="true"
+                className="botanical-overlay overlay-hero-left"
+                decoding="async"
+              />
+              <img
+                src="/images/overlay-raspas-chocolate.webp"
+                alt=""
+                aria-hidden="true"
+                className="botanical-overlay overlay-hero-right"
+                decoding="async"
+              />
+
               {/* Monumental layered display typography behind the grounded 3D Red Velvet pot */}
               <div className="hero-backdrop-type" aria-hidden="true">
                 <span className="hero-ghost-word">Bueno</span>
@@ -177,8 +197,8 @@ export default function App() {
               <div className="container hero-horizon">
                 <h1 className="hero-title">Bueno Doces</h1>
                 <p className="hero-subtitle">
-                  O melhor bolo de pote de Santa Bárbara d'Oeste. Camadas artesanais feitas no capricho e entregues
-                  na sua porta.
+                  O melhor bolo de pote de Santa Bárbara d'Oeste. Massa úmida de verdade, recheio generoso e entrega
+                  geladinha na sua porta.
                 </p>
                 <div className="hero-action-wrap">
                   <button type="button" className="primary-cta" onClick={scrollToOrder}>
@@ -224,7 +244,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Minimal connected flavor selector bar along the bottom of the showcase */}
+              {/* Connected flavor selector rail */}
               <div className="container flavor-rail-wrap">
                 <div className="flavor-rail" role="tablist" aria-label="Escolher sabor de bolo de pote">
                   {FLAVORS.map((flavor, idx) => {
@@ -238,7 +258,11 @@ export default function App() {
                         className={`flavor-rail-item${isCurrent ? ' is-current' : ''}`}
                         onClick={() => scrollToFlavor(idx)}
                       >
-                        <span className="flavor-rail-dot" style={{ backgroundColor: flavor.accent }} aria-hidden="true" />
+                        <span
+                          className="flavor-rail-dot"
+                          style={{ backgroundColor: flavor.accent }}
+                          aria-hidden="true"
+                        />
                         <span>{flavor.name}</span>
                       </button>
                     );
@@ -249,35 +273,65 @@ export default function App() {
           </div>
         </div>
 
-        {/* EDITORIAL BRAND STATEMENT */}
+        {/* EDITORIAL BRAND STATEMENT + REAL KITCHEN PROOF */}
         <section className="craft-section" aria-labelledby="craft-heading">
-          <div className="container craft-inner">
-            <h2 id="craft-heading" className="craft-statement">
-              O melhor bolo de pote de Santa Bárbara d'Oeste.
-            </h2>
-            <p className="body-text craft-body">
-              Cada pote da Bueno Doces nasce em fornadas pequenas, com massa úmida de verdade, recheios cremosos sem
-              exagero de açúcar e acabamento caprichado do fundo até a tampa. Tudo preparado na nossa confeitaria por
-              delivery para chegar geladinho e impecável na sua mesa.
-            </p>
-            <div className="craft-details">
-              <div className="craft-detail-item">
-                <h3 className="detail-title">Quatro sabores fixos</h3>
-                <p className="body-text detail-copy">
-                  Red Velvet, Brigadeiro, Ninho com Nutella e Prestígio sempre no padrão da casa por R$ 15 cada.
-                </p>
-              </div>
-              <div className="craft-detail-item">
-                <h3 className="detail-title">Confeitaria por delivery</h3>
-                <p className="body-text detail-copy">
-                  Atendimento ágil em Santa Bárbara d'Oeste pelo WhatsApp, tanto para pronta entrega quanto encomendas.
-                </p>
+          <img
+            src="/images/overlay-raspas-chocolate.webp"
+            alt=""
+            aria-hidden="true"
+            className="botanical-overlay overlay-craft-curls"
+            decoding="async"
+          />
+
+          <div className="container craft-layout">
+            <div className="craft-story">
+              <h2 id="craft-heading" className="craft-statement">
+                O melhor bolo de pote de Santa Bárbara d'Oeste.
+              </h2>
+              <p className="body-text craft-body">
+                Na Bueno Doces, cada pote sai em pequenas fornadas para preservar a maciez da massa e o brilho do
+                recheio. Sem açúcar exagerado, sem economia nas camadas e sempre geladinho na hora em que chega até
+                você.
+              </p>
+
+              <div className="craft-details">
+                <div className="craft-detail-item">
+                  <h3 className="detail-title">Massa úmida e fofinha</h3>
+                  <p className="body-text detail-copy">
+                    Bolo estruturado no ponto certo para não esfarelar nem encharcar, equilibrando cada colherada.
+                  </p>
+                </div>
+                <div className="craft-detail-item">
+                  <h3 className="detail-title">Recheio do topo ao fundo</h3>
+                  <p className="body-text detail-copy">
+                    Quatro sabores autorais fixos por R$ 15, montados em camadas generosas que entregam sabor real.
+                  </p>
+                </div>
+                <div className="craft-detail-item">
+                  <h3 className="detail-title">Delivery em Santa Bárbara d'Oeste</h3>
+                  <p className="body-text detail-copy">
+                    Peça pelo WhatsApp para pronta entrega do dia ou reserve com antecedência para presentear.
+                  </p>
+                </div>
               </div>
             </div>
+
+            <figure className="craft-photo-frame">
+              <img
+                src="/images/bolo-de-pote-brigadeiro-santa-barbara-doeste.webp"
+                alt="Bolo de pote artesanal de Brigadeiro com granulado belga preparado na cozinha da Bueno Doces"
+                width="641"
+                height="572"
+                decoding="async"
+              />
+              <figcaption className="craft-caption">
+                Produção real da nossa cozinha em Santa Bárbara d'Oeste.
+              </figcaption>
+            </figure>
           </div>
         </section>
 
-        {/* COLLAPSIBLE SEASONAL & EXTRAS SECTION */}
+        {/* COLLAPSIBLE SEASONAL & CONES SECTION */}
         <SeasonalSection onAskAvailability={handleAskAvailability} />
 
         {/* INTERACTIVE WHATSAPP CONVERSION FORM */}
@@ -286,6 +340,7 @@ export default function App() {
           setMode={setOrderMode}
           quantities={quantities}
           onUpdateQuantity={handleUpdateQuantity}
+          onApplyCombo={handleApplyCombo}
         />
       </main>
 

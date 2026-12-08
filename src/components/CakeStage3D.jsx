@@ -10,11 +10,11 @@ function createSoftShadowTexture() {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 6, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(42, 24, 14, 0.32)');
-  grad.addColorStop(0.45, 'rgba(42, 24, 14, 0.14)');
-  grad.addColorStop(0.75, 'rgba(42, 24, 14, 0.03)');
-  grad.addColorStop(1, 'rgba(42, 24, 14, 0.0)');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 8, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(38, 20, 10, 0.34)');
+  grad.addColorStop(0.45, 'rgba(38, 20, 10, 0.15)');
+  grad.addColorStop(0.76, 'rgba(38, 20, 10, 0.03)');
+  grad.addColorStop(1, 'rgba(38, 20, 10, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
@@ -29,7 +29,6 @@ function createBadgeTexture(logoImage) {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  // Rich espresso brown circle base
   ctx.fillStyle = '#1E1410';
   ctx.fillRect(0, 0, size, size);
 
@@ -51,8 +50,7 @@ function createBadgeTexture(logoImage) {
     ctx.fillText('DOCES', size / 2, size * 0.63);
   }
 
-  // Subtle warm beige/gold hairline border
-  ctx.strokeStyle = 'rgba(243, 207, 174, 0.55)';
+  ctx.strokeStyle = 'rgba(243, 207, 174, 0.58)';
   ctx.lineWidth = 7;
   ctx.beginPath();
   ctx.arc(size / 2, size / 2, size * 0.46, 0, Math.PI * 2);
@@ -65,8 +63,82 @@ function createBadgeTexture(logoImage) {
   return tex;
 }
 
-// Enhance Forma-exported PBR materials and return badgeMesh for decal placement in spinner space
-function enhanceModelMaterials(root) {
+// Generate seamless cylindrical + planar top UVs directly on Forma polyhedral meshes so real cake textures wrap without seams
+function applyCakeUVs(geometry, repeatU = 2.6, repeatV = 1.25, topScale = 18.0) {
+  const pos = geometry.attributes.position;
+  if (!pos) return;
+  if (!geometry.attributes.normal) {
+    geometry.computeVertexNormals();
+  }
+  const norm = geometry.attributes.normal;
+  geometry.computeBoundingBox();
+  const bbox = geometry.boundingBox;
+  const cx = (bbox.min.x + bbox.max.x) * 0.5;
+  const cz = (bbox.min.z + bbox.max.z) * 0.5;
+  const minY = bbox.min.y;
+  const spanY = Math.max(0.001, bbox.max.y - bbox.min.y);
+  const spanXZ = Math.max(0.001, Math.max(bbox.max.x - bbox.min.x, bbox.max.z - bbox.min.z));
+
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) - cx;
+    const y = pos.getY(i);
+    const z = pos.getZ(i) - cz;
+    const ny = norm ? Math.abs(norm.getY(i)) : 0;
+
+    if (ny > 0.62) {
+      // Top / bottom surfaces: smooth planar projection so frosting swirls & crumbs look natural
+      uvs[i * 2] = (x / spanXZ) * (topScale * 0.08) + 0.5;
+      uvs[i * 2 + 1] = (z / spanXZ) * (topScale * 0.08) + 0.5;
+    } else {
+      // Side walls: wrap smoothly around pot perimeter
+      const angle = Math.atan2(x, z);
+      const u = (angle / (Math.PI * 2) + 0.5) * repeatU;
+      const v = ((y - minY) / spanY) * repeatV;
+      uvs[i * 2] = u;
+      uvs[i * 2 + 1] = v;
+    }
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+function loadTextureSet(texLoader, renderer) {
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const load = (url, isColor) => {
+    const tex = texLoader.load(url);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = maxAniso;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  return {
+    redVelvet: {
+      map: load('/textures/red-velvet-sponge.webp', true),
+      bumpMap: load('/textures/red-velvet-sponge-bump.webp', false),
+    },
+    chocoSponge: {
+      map: load('/textures/chocolate-sponge.webp', true),
+      bumpMap: load('/textures/chocolate-sponge-bump.webp', false),
+    },
+    cream: {
+      map: load('/textures/cream-frosting.webp', true),
+      bumpMap: load('/textures/cream-frosting-bump.webp', false),
+    },
+    brigadeiro: {
+      map: load('/textures/brigadeiro-ganache.webp', true),
+      bumpMap: load('/textures/brigadeiro-ganache-bump.webp', false),
+    },
+    beijinho: {
+      map: load('/textures/coconut-beijinho.webp', true),
+      bumpMap: load('/textures/coconut-beijinho-bump.webp', false),
+    },
+  };
+}
+
+// Apply photorealistic macro food PBR textures + micro-relief bump maps to every part of the Forma cake pot
+function enhanceModelMaterials(root, textures) {
   let badgeMesh = null;
 
   root.traverse((obj) => {
@@ -79,76 +151,140 @@ function enhanceModelMaterials(root) {
     obj.receiveShadow = false;
 
     if (key.includes('pot_glass')) {
+      // Ultra-clear acrylic wall: crisp corner highlights without washing out the rich dark cake textures inside
       obj.material = new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#ffffff'),
+        color: new THREE.Color('#fffdf9'),
         transparent: true,
-        opacity: 0.24,
-        roughness: 0.06,
+        opacity: 0.11,
+        roughness: 0.04,
         metalness: 0.0,
-        reflectivity: 0.9,
+        reflectivity: 1.0,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        ior: 1.49,
+        clearcoatRoughness: 0.025,
+        ior: 1.5,
+        envMapIntensity: 1.9,
         depthWrite: false,
         side: THREE.FrontSide,
       });
       obj.renderOrder = 3;
     } else if (key.includes('pot_rim')) {
       obj.material = new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#faf6f0'),
+        color: new THREE.Color('#faf6ef'),
         transparent: true,
-        opacity: 0.42,
-        roughness: 0.14,
+        opacity: 0.34,
+        roughness: 0.12,
         metalness: 0.0,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.08,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.06,
         ior: 1.49,
+        envMapIntensity: 1.5,
         depthWrite: false,
       });
       obj.renderOrder = 4;
     } else if (key.includes('label_badge')) {
       obj.material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#1e1410'),
-        roughness: 0.42,
+        color: new THREE.Color('#1c120e'),
+        roughness: 0.4,
         metalness: 0.06,
       });
       obj.renderOrder = 5;
       badgeMesh = obj;
-    } else if (
-      key.includes('brigadeiro') ||
-      key.includes('nutella') ||
-      key.includes('drizzle') ||
-      key.includes('split')
-    ) {
-      const baseColor = obj.material?.color ? obj.material.color.clone() : new THREE.Color('#3a1e12');
-      obj.material = new THREE.MeshPhysicalMaterial({
-        color: baseColor,
-        roughness: 0.19,
-        metalness: 0.02,
-        clearcoat: 0.72,
-        clearcoatRoughness: 0.16,
-      });
-      obj.renderOrder = 2;
-    } else if (key.includes('cream') || key.includes('ninho') || key.includes('beijinho') || key.includes('coconut_cream')) {
-      const baseColor = obj.material?.color ? obj.material.color.clone() : new THREE.Color('#f7f1e7');
-      obj.material = new THREE.MeshPhysicalMaterial({
-        color: baseColor,
-        roughness: 0.34,
-        metalness: 0.0,
-        clearcoat: 0.28,
-        clearcoatRoughness: 0.32,
-        sheen: 0.35,
-        sheenColor: new THREE.Color('#fff9f0'),
-      });
-      obj.renderOrder = 2;
-    } else if (key.includes('sponge') || key.includes('crumb')) {
-      const baseColor = obj.material?.color ? obj.material.color.clone() : new THREE.Color('#7a1520');
+    } else if (key.includes('red_velvet_sponge') || key.includes('red_velvet_crumb')) {
+      const isCrumb = key.includes('crumb');
+      applyCakeUVs(obj.geometry, isCrumb ? 1.0 : 3.2, isCrumb ? 1.0 : 1.05, 14);
       obj.material = new THREE.MeshStandardMaterial({
-        color: baseColor,
-        roughness: 0.88,
+        color: new THREE.Color(isCrumb ? '#d6b4b8' : '#edd4d7'),
+        map: textures.redVelvet.map,
+        bumpMap: textures.redVelvet.bumpMap,
+        bumpScale: isCrumb ? 0.008 : 0.016,
+        roughness: 0.92,
+        metalness: 0.0,
+      });
+      obj.renderOrder = isCrumb ? 3 : 1;
+    } else if (key.includes('cocoa_sponge') || key.includes('dark_chocolate_sponge')) {
+      applyCakeUVs(obj.geometry, 3.2, 1.05, 14);
+      obj.material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#e8d8ce'),
+        map: textures.chocoSponge.map,
+        bumpMap: textures.chocoSponge.bumpMap,
+        bumpScale: 0.017,
+        roughness: 0.9,
         metalness: 0.0,
       });
       obj.renderOrder = 1;
+    } else if (key.includes('brigadeiro') || key.includes('nutella') || key.includes('drizzle')) {
+      const isCrown = meshName.includes('crown');
+      const isNutella = key.includes('nutella');
+      applyCakeUVs(obj.geometry, 2.2, 0.95, isCrown ? 11 : 14);
+      obj.material = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(isNutella ? '#c8aa9c' : '#efe2da'),
+        map: textures.brigadeiro.map,
+        bumpMap: textures.brigadeiro.bumpMap,
+        bumpScale: isCrown ? 0.011 : 0.013,
+        roughness: isNutella ? 0.14 : 0.18,
+        metalness: 0.02,
+        clearcoat: 0.84,
+        clearcoatRoughness: 0.12,
+        envMapIntensity: 1.25,
+      });
+      obj.renderOrder = 2;
+    } else if (key.includes('split')) {
+      // Chunky Belgian chocolate splits on top of Brigadeiro
+      obj.material = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#20100a'),
+        roughness: 0.22,
+        metalness: 0.04,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.18,
+      });
+      obj.renderOrder = 3;
+    } else if (key.includes('coconut_cream') || key.includes('beijinho')) {
+      const isCrown = meshName.includes('crown');
+      applyCakeUVs(obj.geometry, 2.6, 1.0, isCrown ? 12 : 14);
+      obj.material = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#fffdf8'),
+        map: textures.beijinho.map,
+        bumpMap: textures.beijinho.bumpMap,
+        bumpScale: 0.014,
+        roughness: 0.42,
+        metalness: 0.0,
+        clearcoat: 0.24,
+        clearcoatRoughness: 0.34,
+        sheen: 0.25,
+        sheenColor: new THREE.Color('#ffffff'),
+      });
+      obj.renderOrder = 2;
+    } else if (key.includes('cream_cheese') || key.includes('ninho_cream')) {
+      const isCrown = meshName.includes('crown');
+      const isNinho = key.includes('ninho');
+      applyCakeUVs(obj.geometry, 2.2, 0.95, isCrown ? 10 : 14);
+      obj.material = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(isNinho ? '#fdf8ec' : '#fffcf7'),
+        map: textures.cream.map,
+        bumpMap: textures.cream.bumpMap,
+        bumpScale: isCrown ? 0.01 : 0.012,
+        roughness: 0.34,
+        metalness: 0.0,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.28,
+        sheen: 0.3,
+        sheenColor: new THREE.Color('#fffaf0'),
+      });
+      obj.renderOrder = 2;
+    } else if (key.includes('coconut_flake')) {
+      obj.material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#fcfaf4'),
+        roughness: 0.62,
+        metalness: 0.0,
+      });
+      obj.renderOrder = 3;
+    } else if (key.includes('hazelnut')) {
+      obj.material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#8e5c34'),
+        roughness: 0.48,
+        metalness: 0.02,
+      });
+      obj.renderOrder = 3;
     } else {
       obj.renderOrder = 2;
     }
@@ -178,8 +314,7 @@ function attachLogoDecal(spinner, badgeMesh, badgeTexture) {
   const decal = new THREE.Mesh(decalGeo, decalMat);
   decal.name = 'bueno_logo_decal';
 
-  // Position flush on the front (+Z) face of the tilted badge in spinner's unscaled local space
-  const frontZ = box.max.z - (size.z * 0.22);
+  const frontZ = box.max.z - size.z * 0.22;
   decal.position.set(center.x, center.y, frontZ + 0.0045);
   decal.rotation.x = THREE.MathUtils.degToRad(5.25);
   decal.renderOrder = 7;
@@ -226,7 +361,7 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(initW, initH);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.06;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
@@ -234,28 +369,31 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
 
-    const hemi = new THREE.HemisphereLight('#fffaf2', '#c8b09a', 1.18);
+    // Warm food-photography studio lighting (raking side key brings out real cake sponge pores!)
+    const hemi = new THREE.HemisphereLight('#fffaf0', '#b89a7e', 1.02);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#fff5e8', 2.0);
-    keyLight.position.set(2.4, 4.2, 3.1);
+    const keyLight = new THREE.DirectionalLight('#fff2e0', 2.35);
+    keyLight.position.set(2.9, 3.8, 2.8);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#f3dfc8', 0.95);
-    fillLight.position.set(-3.2, 2.0, 2.2);
+    const fillLight = new THREE.DirectionalLight('#f2dcc3', 0.85);
+    fillLight.position.set(-3.4, 1.8, 2.0);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight('#ffebd2', 1.25);
-    rimLight.position.set(-0.8, 3.2, -3.4);
+    const rimLight = new THREE.DirectionalLight('#ffe6c6', 1.35);
+    rimLight.position.set(-1.1, 3.4, -3.2);
     scene.add(rimLight);
 
     const shadowTex = createSoftShadowTexture();
+    const texLoader = new THREE.TextureLoader();
+    const textures = loadTextureSet(texLoader, renderer);
 
     const flavorPivots = FLAVORS.map(() => {
       const pivot = new THREE.Group();
       pivot.visible = false;
 
-      const shadowGeo = new THREE.PlaneGeometry(0.92, 0.92);
+      const shadowGeo = new THREE.PlaneGeometry(0.94, 0.94);
       const shadowMat = new THREE.MeshBasicMaterial({
         map: shadowTex,
         transparent: true,
@@ -316,10 +454,9 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
           scaledBox.getCenter(scaledCenter);
           model.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
 
-          const badgeMesh = enhanceModelMaterials(model);
+          const badgeMesh = enhanceModelMaterials(model, textures);
           flavorPivots[index].spinner.add(model);
 
-          // Attach decal in spinner space (scale=1) after model is grounded!
           flavorPivots[index].decal = attachLogoDecal(
             flavorPivots[index].spinner,
             badgeMesh,
@@ -343,11 +480,13 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
       if (!container) return;
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      camera.aspect = w / h;
+      camera.aspect = w / Math.max(h, 1);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
     window.addEventListener('resize', handleResize);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    ro?.observe(container);
 
     const onPointerDown = (e) => {
       dragStateRef.current.dragging = true;
@@ -371,13 +510,21 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
     let animId = 0;
     const clock = new THREE.Clock();
 
+    // Dwell curve: gives each flavor a generous centered resting window before sliding smoothly to the next
+    const dwellCursor = (raw) => {
+      const idx = Math.floor(raw);
+      const frac = raw - idx;
+      const eased = smoothstep(0.22, 0.78, frac);
+      return idx + eased;
+    };
+
     const animate = () => {
       animId = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
 
       const targetProgress = scrollProgressRef.current || 0;
-      const lerpFactor = prefersReducedMotion ? 0.35 : 1 - Math.exp(-8.5 * dt);
+      const lerpFactor = prefersReducedMotion ? 0.45 : 1 - Math.exp(-10.5 * dt);
       smoothProgress += (targetProgress - smoothProgress) * lerpFactor;
 
       if (!dragStateRef.current.dragging) {
@@ -392,10 +539,9 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
       const isMobile = w < 860;
       const isShortDesktop = !isMobile && h < 790;
 
-      const heroToShowcase = smoothstep(0.0, 0.92, smoothProgress);
+      const heroToShowcase = smoothstep(0.08, 0.88, smoothProgress);
       const exitPhase = smoothstep(4.05, 4.45, smoothProgress);
 
-      // Pull camera back cleanly on narrow portrait screens so the pot always sits centered with generous side margins
       const mobileCamZ = clamp(1.52 / Math.max(aspect, 0.4), 2.95, 3.65);
       const desktopHeroCamZ = isShortDesktop ? 2.68 : 2.48;
       const desktopShowcaseCamZ = 2.52;
@@ -408,16 +554,13 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
       camera.position.set(0, camY, camZ);
       camera.lookAt(0, lookY, 0);
 
-      // Resting X/Y coordinates:
-      // - Mobile: dead-center X=0, positioned in the upper ~48% of the screen cleanly above hero/flavor copy
-      // - Desktop Hero: dead-center X=0, elevated cleanly above H1 even on 1280x720 screens
-      // - Desktop Showcase: gracefully positioned on the right (X=+0.45) beside the left editorial copy
       const showcaseRestX = isMobile ? 0.0 : 0.45;
       const heroY = isMobile ? 0.26 : isShortDesktop ? 0.23 : 0.16;
       const showcaseY = isMobile ? 0.32 : 0.0;
       const slideSpan = isMobile ? 2.55 : 2.35;
 
-      const flavorCursor = clamp(smoothProgress - 1.0, 0, FLAVORS.length - 1);
+      const rawCursor = clamp(smoothProgress - 1.0, 0, FLAVORS.length - 1);
+      const flavorCursor = dwellCursor(rawCursor);
 
       flavorPivots.forEach((slot, i) => {
         if (!slot.loaded) {
@@ -463,7 +606,6 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
         slot.pivot.position.set(xPos, yPos, zPos);
         slot.pivot.scale.setScalar(finalScale);
 
-        // Keep front Bueno Doces emblem facing cleanly toward viewer with subtle sculptural angle
         const heroTurn = i === 0 ? THREE.MathUtils.lerp(0.0, 0.34, heroToShowcase) : 0;
         const scrollTurn = -rel * 0.82;
         const idleBreath = prefersReducedMotion ? 0 : Math.sin(elapsed * 0.65 + i * 1.4) * 0.07;
@@ -486,10 +628,15 @@ export default function CakeStage3D({ scrollProgressRef, activeFlavorIndex, onRe
     return () => {
       disposed = true;
       cancelAnimationFrame(animId);
+      ro?.disconnect();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       container.removeEventListener('pointerdown', onPointerDown);
+      Object.values(textures).forEach((t) => {
+        t.map.dispose();
+        t.bumpMap.dispose();
+      });
       pmrem.dispose();
       envTex.dispose();
       shadowTex.dispose();
