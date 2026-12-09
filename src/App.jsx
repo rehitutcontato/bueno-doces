@@ -375,6 +375,31 @@ export default function App() {
             </a>
           </div>
         </div>
+
+        <div className="container footer-credit-bar">
+          <p className="footer-credit">
+            Desenvolvido por{' '}
+            <a
+              href="https://www.parvuspace.com.br/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-credit-link"
+            >
+              Parvus Corp
+            </a>{' '}
+            <span className="footer-credit-sep" aria-hidden="true">
+              ·
+            </span>{' '}
+            <a
+              href="https://www.parvuspace.com.br/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-credit-url"
+            >
+              parvuspace.com.br
+            </a>
+          </p>
+        </div>
       </footer>
     </div>
   );

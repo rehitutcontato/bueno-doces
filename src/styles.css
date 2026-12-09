@@ -1310,6 +1310,42 @@ select {
   transition: color 180ms var(--ease-out);
 }
 
+.footer-credit-bar {
+  margin-top: 2rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.footer-credit {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+}
+
+.footer-credit-link {
+  color: var(--ink-primary);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 180ms var(--ease-out);
+}
+
+.footer-credit-sep {
+  opacity: 0.5;
+  margin-inline: 0.15rem;
+}
+
+.footer-credit-url {
+  color: var(--accent-cocoa);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 180ms var(--ease-out);
+}
+
 /* ==========================================================================
    Desktop-Only Hover Rules (Never Sticky on Touch!)
    ========================================================================== */
